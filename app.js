@@ -5,7 +5,15 @@ const NS = 'urn:x-cast:it.aiden';
 const ctx = cast.framework.CastReceiverContext.getInstance();
 const pezzi = {};   // id -> {tipo, mime, parti:[], totale}
 const $ = id => document.getElementById(id);
-let tTesto = null;
+let tTesto = null, tCasa = null;
+const DURATA_IMMAGINE = 60;   // secondi: poi si torna alla schermata iniziale con la sfera (scelta di Stefano)
+
+function casa() {   // schermata iniziale: sfera e scritta
+  clearTimeout(tCasa);
+  const img = $('img'); img.style.opacity = 0;
+  setTimeout(() => { if (img.style.opacity === '0') { if (img.src.startsWith('blob:')) URL.revokeObjectURL(img.src); img.removeAttribute('src'); } }, 500);
+  $('attesa').style.display = 'flex';
+}
 
 function testo(t, secondi) {
   const e = $('testo'); clearTimeout(tTesto);
@@ -14,14 +22,18 @@ function testo(t, secondi) {
   if (secondi) tTesto = setTimeout(() => e.classList.remove('on'), secondi * 1000);
 }
 
-function completo(p, mittente) {
+function completo(p, mittente, secondi) {
   const bin = atob(p.parti.join(''));
   const buf = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
   const url = URL.createObjectURL(new Blob([buf], {type: p.mime}));
   if (p.tipo === 'immagine') {
     const img = $('img'); const vecchio = img.src;
-    img.onload = () => { $('attesa').style.display = 'none'; if (vecchio.startsWith('blob:')) URL.revokeObjectURL(vecchio); };
+    img.onload = () => {
+      $('attesa').style.display = 'none'; img.style.opacity = 1;
+      if (vecchio.startsWith('blob:')) URL.revokeObjectURL(vecchio);
+      clearTimeout(tCasa); tCasa = setTimeout(casa, (secondi || DURATA_IMMAGINE) * 1000);
+    };
     img.src = url;
   } else if (p.tipo === 'audio') {
     const a = $('audio');
@@ -35,7 +47,9 @@ ctx.addCustomMessageListener(NS, ev => {
   if (m.tipo === 'pezzo') {   // {tipo:'pezzo', id, cosa:'immagine'|'audio', mime, n, totale, dati}
     const p = pezzi[m.id] = pezzi[m.id] || {id: m.id, tipo: m.cosa, mime: m.mime, parti: [], ricevuti: 0, totale: m.totale};
     if (p.parti[m.n] === undefined) { p.parti[m.n] = m.dati; p.ricevuti++; }
-    if (p.ricevuti === p.totale) { delete pezzi[m.id]; completo(p, ev.senderId); }
+    if (p.ricevuti === p.totale) { delete pezzi[m.id]; completo(p, ev.senderId, m.secondi); }
+  } else if (m.tipo === 'casa') {
+    casa();
   } else if (m.tipo === 'testo') {
     testo(m.testo, m.secondi);
   } else if (m.tipo === 'allarme') {
