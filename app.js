@@ -14,6 +14,18 @@ html,body{margin:0;height:100%;background:#15112f;color:#fde9ff;font-family:"Goo
 #risposta{display:flex;align-items:center;padding:0 7vw;box-sizing:border-box}
 #rtesto{line-height:1.3;color:#fde9ff;border-left:.6vh solid #a99bff;padding-left:3.5vw}
 #img{width:100%;height:100%;object-fit:contain}
+#briefing{padding:5vh 5vw;box-sizing:border-box;display:flex;flex-direction:column;gap:3.5vh}
+#bhead{display:flex;justify-content:space-between;align-items:flex-end}
+#btitolo{font-size:6.5vh;font-weight:500;letter-spacing:-.01em}
+#bsotto{font-size:3.2vh;color:#b8b3d9;margin-top:.6vh}
+#bora{font-size:7vh;font-weight:500;text-align:right;line-height:1}
+#bgriglia{flex:1;display:grid;grid-template-columns:1fr 1fr;gap:2.4vh}
+.bcard{background:#1f1947;border:.25vh solid #2c2466;border-radius:2vh;padding:2.6vh 2.8vh;opacity:.45;transition:opacity .5s,border-color .5s,transform .5s,box-shadow .5s}
+.bcard.on{opacity:1;border-color:#a99bff;transform:scale(1.02);box-shadow:0 0 4vh rgba(169,155,255,.25)}
+.bcard.fatta{opacity:.8}
+.bct{font-size:2.6vh;letter-spacing:.18em;text-transform:uppercase;color:#a99bff;margin-bottom:1.4vh}
+.bcr{font-size:3.4vh;line-height:1.35;color:#fde9ff}
+.bcr .m{color:#b8b3d9}
 #allarme{position:absolute;inset:0;pointer-events:none}
 #allarme.on{animation:lampo 1s infinite}
 @keyframes lampo{50%{box-shadow:inset 0 0 0 2.5vh #ff5470}}
@@ -24,6 +36,7 @@ document.body.innerHTML = `
  <div id="orologio"><div id="ora"></div><div id="data"></div></div></div>
 <div id="risposta" class="pag"><div id="rtesto"></div></div>
 <div id="immagine" class="pag"><img id="img" alt=""></div>
+<div id="briefing" class="pag"><div id="bhead"><div><div id="btitolo"></div><div id="bsotto"></div></div><div id="bora"></div></div><div id="bgriglia"></div></div>
 <div id="allarme"></div><audio id="audio"></audio>`;
 
 const $ = id => document.getElementById(id);
@@ -33,14 +46,14 @@ let pagina = 'casa', tPagina = null, testoInAttesa = null;
 
 function mostra(p, secondi) {   // una pagina alla volta; con secondi torna da sola alla casa
   clearTimeout(tPagina);
-  ['casa', 'risposta', 'immagine'].forEach(x => $(x).classList.toggle('on', x === p));
+  ['casa', 'risposta', 'immagine', 'briefing'].forEach(x => $(x).classList.toggle('on', x === p));
   pagina = p;
   if (secondi) tPagina = setTimeout(() => mostra('casa'), secondi * 1000);
 }
 
 function orologio() {
   const d = new Date();
-  $('ora').textContent = d.getHours() + ':' + String(d.getMinutes()).padStart(2, '0');
+  $('ora').textContent = $('bora').textContent = d.getHours() + ':' + String(d.getMinutes()).padStart(2, '0');
   $('data').textContent = GIORNI[d.getDay()] + ' ' + d.getDate() + ' ' + MESI[d.getMonth()];
 }
 orologio(); setInterval(orologio, 5000);
@@ -56,6 +69,41 @@ function risposta(t, secondi) {   // testo grande, corpo adattato alla lunghezza
   mostra('risposta', secondi);
 }
 
+// --- briefing: riquadri a schermo, quello letto è evidenziato; un audio per riquadro, in coda -------------------
+let coda = [], inCorso = false, nSezioni = 0;
+function briefing(m) {   // {titolo, sotto, sezioni:[{titolo, righe:[testo | [testo, nota]]}]}
+  $('btitolo').textContent = m.titolo || '';
+  $('bsotto').textContent = m.sotto || '';
+  const g = $('bgriglia'); g.innerHTML = '';
+  nSezioni = m.sezioni.length; coda = []; inCorso = false;
+  m.sezioni.forEach((s, i) => {
+    const c = document.createElement('div'); c.className = 'bcard'; c.id = 'bc' + i;
+    const t = document.createElement('div'); t.className = 'bct'; t.textContent = s.titolo; c.appendChild(t);
+    s.righe.forEach(r => {
+      const d = document.createElement('div'); d.className = 'bcr';
+      if (Array.isArray(r)) { d.textContent = r[0] + ' '; const n = document.createElement('span'); n.className = 'm'; n.textContent = r[1]; d.appendChild(n); }
+      else d.textContent = r;
+      c.appendChild(d);
+    });
+    g.appendChild(c);
+  });
+  mostra('briefing');
+}
+function evidenzia(i) {
+  for (let k = 0; k < nSezioni; k++) { const c = $('bc' + k); if (!c) continue; c.classList.toggle('on', k === i); c.classList.toggle('fatta', k < i); }
+}
+function prossimo(mittente) {   // riproduce in ordine i pezzi audio del briefing
+  coda.sort((a, b) => a.sezione - b.sezione);
+  if (inCorso || !coda.length) return;
+  const p = coda.shift(); inCorso = true;
+  evidenzia(p.sezione);
+  const a = $('audio');
+  a.onended = () => { URL.revokeObjectURL(p.url); inCorso = false;
+    if (p.sezione >= nSezioni - 1 && !coda.length) { evidenzia(-1); mostra('briefing', 6); ctx.sendCustomMessage(NS, mittente, {evento: 'briefing_finito'}); }
+    else prossimo(mittente); };
+  a.src = p.url; a.play().catch(() => { inCorso = false; prossimo(mittente); });
+}
+
 const NS = 'urn:x-cast:it.aiden';
 const ctx = cast.framework.CastReceiverContext.getInstance();
 const pezzi = {};
@@ -69,6 +117,8 @@ function completo(p, mittente, secondi) {
     const img = $('img'), vecchio = img.src;
     img.onload = () => { if (vecchio.startsWith('blob:')) URL.revokeObjectURL(vecchio); mostra('immagine', secondi || 60); };
     img.src = url;
+  } else if (p.tipo === 'audio' && p.sezione !== undefined && pagina === 'briefing') {
+    coda.push({url, sezione: p.sezione}); prossimo(mittente);
   } else if (p.tipo === 'audio') {
     const a = $('audio');
     if (testoInAttesa) { risposta(testoInAttesa.testo, 0); testoInAttesa = null; }   // il testo resta finché parla
@@ -85,13 +135,15 @@ function completo(p, mittente, secondi) {
 ctx.addCustomMessageListener(NS, ev => {
   const m = ev.data;
   if (m.tipo === 'pezzo') {   // {tipo:'pezzo', id, cosa:'immagine'|'audio', mime, n, totale, dati, secondi?}
-    const p = pezzi[m.id] = pezzi[m.id] || {id: m.id, tipo: m.cosa, mime: m.mime, parti: [], ricevuti: 0, totale: m.totale};
+    const p = pezzi[m.id] = pezzi[m.id] || {id: m.id, tipo: m.cosa, mime: m.mime, parti: [], ricevuti: 0, totale: m.totale, sezione: m.sezione};
     if (p.parti[m.n] === undefined) { p.parti[m.n] = m.dati; p.ricevuti++; }
     if (p.ricevuti === p.totale) { delete pezzi[m.id]; completo(p, ev.senderId, m.secondi); }
   } else if (m.tipo === 'testo') {   // il testo di una risposta: si mostra quando parte l'audio (o subito se è solo testo)
     if (pagina === 'immagine') { testoInAttesa = null; return; }   // con un'immagine a schermo la risposta si sente soltanto
     if (m.solo_testo) risposta(m.testo, m.secondi || 10);
     else { testoInAttesa = {testo: m.testo}; risposta(m.testo, m.secondi || 30); }
+  } else if (m.tipo === 'briefing') {
+    briefing(m);
   } else if (m.tipo === 'casa') {
     mostra('casa');
   } else if (m.tipo === 'allarme') {
