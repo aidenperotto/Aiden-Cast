@@ -89,6 +89,7 @@ ctx.addCustomMessageListener(NS, ev => {
     if (p.parti[m.n] === undefined) { p.parti[m.n] = m.dati; p.ricevuti++; }
     if (p.ricevuti === p.totale) { delete pezzi[m.id]; completo(p, ev.senderId, m.secondi); }
   } else if (m.tipo === 'testo') {   // il testo di una risposta: si mostra quando parte l'audio (o subito se è solo testo)
+    if (pagina === 'immagine') { testoInAttesa = null; return; }   // con un'immagine a schermo la risposta si sente soltanto
     if (m.solo_testo) risposta(m.testo, m.secondi || 10);
     else { testoInAttesa = {testo: m.testo}; risposta(m.testo, m.secondi || 30); }
   } else if (m.tipo === 'casa') {
