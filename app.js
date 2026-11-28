@@ -1,26 +1,64 @@
-// sfera che gira, la stessa della dashboard; si ferma quando la schermata d'attesa è nascosta
-(function(){const c=document.getElementById('sfera'),x=c.getContext('2d'),N=260,P=[];for(let i=0;i<N;i++){const y=1-2*(i+.5)/N,r=Math.sqrt(1-y*y),a=i*2.39996;P.push([Math.cos(a)*r,y,Math.sin(a)*r])}
-let t=0;function f(){if(document.getElementById('attesa').style.display!=='none'){x.clearRect(0,0,340,340);t+=.006;const cs=Math.cos(t),sn=Math.sin(t);P.forEach(p=>{const X=p[0]*cs+p[2]*sn,Z=-p[0]*sn+p[2]*cs,d=(Z+1)/2;x.beginPath();x.arc(170+X*130,170+p[1]*130,.8+d*1.8,0,6.3);x.fillStyle=d>.75?'rgba(253,233,255,'+(.5+d*.5)+')':'rgba(169,155,255,'+(.15+d*.7)+')';x.fill()})}requestAnimationFrame(f)}f()})();
+// Ricevitore Cast di Aiden: costruisce da sé stile e pagine (non dipende da altri file).
+// Pagine: «casa» (sfera, data e ora: la pagina di default), «risposta» (testo grande mentre Aiden parla, poi casa),
+// «immagine» (es. la pianta dei sensori, poi casa dopo un minuto). Nessun dato di casa in questo file.
+const CSS = `
+html,body{margin:0;height:100%;background:#15112f;color:#fde9ff;font-family:"Google Sans",Roboto,Arial,sans-serif;overflow:hidden}
+.pag{position:absolute;inset:0;opacity:0;transition:opacity .45s;pointer-events:none}
+.pag.on{opacity:1}
+#casa{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3vh}
+#sfera{width:58vh;height:58vh}
+#nome{font-size:5vh;letter-spacing:.3em;color:#a99bff}
+#orologio{position:absolute;top:4vh;right:5vw;text-align:right}
+#ora{font-size:9vh;font-weight:500;line-height:1;color:#fde9ff;letter-spacing:-.01em}
+#data{font-size:3.4vh;color:#b8b3d9;margin-top:1vh}
+#risposta{display:flex;align-items:center;padding:0 7vw;box-sizing:border-box}
+#rtesto{line-height:1.3;color:#fde9ff;border-left:.6vh solid #a99bff;padding-left:3.5vw}
+#img{width:100%;height:100%;object-fit:contain}
+#allarme{position:absolute;inset:0;pointer-events:none}
+#allarme.on{animation:lampo 1s infinite}
+@keyframes lampo{50%{box-shadow:inset 0 0 0 2.5vh #ff5470}}
+`;
+document.head.insertAdjacentHTML('beforeend', '<style>' + CSS + '</style>');
+document.body.innerHTML = `
+<div id="casa" class="pag on"><canvas id="sfera" width="340" height="340"></canvas><div id="nome">A.I.D.E.N.</div>
+ <div id="orologio"><div id="ora"></div><div id="data"></div></div></div>
+<div id="risposta" class="pag"><div id="rtesto"></div></div>
+<div id="immagine" class="pag"><img id="img" alt=""></div>
+<div id="allarme"></div><audio id="audio"></audio>`;
+
+const $ = id => document.getElementById(id);
+const GIORNI = ['domenica','lunedì','martedì','mercoledì','giovedì','venerdì','sabato'];
+const MESI = ['gennaio','febbraio','marzo','aprile','maggio','giugno','luglio','agosto','settembre','ottobre','novembre','dicembre'];
+let pagina = 'casa', tPagina = null, testoInAttesa = null;
+
+function mostra(p, secondi) {   // una pagina alla volta; con secondi torna da sola alla casa
+  clearTimeout(tPagina);
+  ['casa', 'risposta', 'immagine'].forEach(x => $(x).classList.toggle('on', x === p));
+  pagina = p;
+  if (secondi) tPagina = setTimeout(() => mostra('casa'), secondi * 1000);
+}
+
+function orologio() {
+  const d = new Date();
+  $('ora').textContent = d.getHours() + ':' + String(d.getMinutes()).padStart(2, '0');
+  $('data').textContent = GIORNI[d.getDay()] + ' ' + d.getDate() + ' ' + MESI[d.getMonth()];
+}
+orologio(); setInterval(orologio, 5000);
+
+// sfera che gira, la stessa della dashboard; si ferma quando la casa non è a schermo
+(function(){const c=$('sfera'),x=c.getContext('2d'),N=260,P=[];for(let i=0;i<N;i++){const y=1-2*(i+.5)/N,r=Math.sqrt(1-y*y),a=i*2.39996;P.push([Math.cos(a)*r,y,Math.sin(a)*r])}
+let t=0;function f(){if(pagina==='casa'){x.clearRect(0,0,340,340);t+=.006;const cs=Math.cos(t),sn=Math.sin(t);P.forEach(p=>{const X=p[0]*cs+p[2]*sn,Z=-p[0]*sn+p[2]*cs,d=(Z+1)/2;x.beginPath();x.arc(170+X*130,170+p[1]*130,.8+d*1.8,0,6.3);x.fillStyle=d>.75?'rgba(253,233,255,'+(.5+d*.5)+')':'rgba(169,155,255,'+(.15+d*.7)+')';x.fill()})}requestAnimationFrame(f)}f()})();
+
+function risposta(t, secondi) {   // testo grande, corpo adattato alla lunghezza
+  const e = $('rtesto');
+  e.textContent = t;
+  e.style.fontSize = (t.length < 60 ? 8 : t.length < 140 ? 6 : t.length < 260 ? 4.6 : 3.6) + 'vh';
+  mostra('risposta', secondi);
+}
+
 const NS = 'urn:x-cast:it.aiden';
 const ctx = cast.framework.CastReceiverContext.getInstance();
-const pezzi = {};   // id -> {tipo, mime, parti:[], totale}
-const $ = id => document.getElementById(id);
-let tTesto = null, tCasa = null;
-const DURATA_IMMAGINE = 60;   // secondi: poi si torna alla schermata iniziale con la sfera (scelta di Stefano)
-
-function casa() {   // schermata iniziale: sfera e scritta
-  clearTimeout(tCasa);
-  const img = $('img'); img.style.opacity = 0;
-  setTimeout(() => { if (img.style.opacity === '0') { if (img.src.startsWith('blob:')) URL.revokeObjectURL(img.src); img.removeAttribute('src'); } }, 500);
-  $('attesa').style.display = 'flex';
-}
-
-function testo(t, secondi) {
-  const e = $('testo'); clearTimeout(tTesto);
-  if (!t) { e.classList.remove('on'); return; }
-  e.textContent = t; e.classList.add('on');
-  if (secondi) tTesto = setTimeout(() => e.classList.remove('on'), secondi * 1000);
-}
+const pezzi = {};
 
 function completo(p, mittente, secondi) {
   const bin = atob(p.parti.join(''));
@@ -28,30 +66,33 @@ function completo(p, mittente, secondi) {
   for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
   const url = URL.createObjectURL(new Blob([buf], {type: p.mime}));
   if (p.tipo === 'immagine') {
-    const img = $('img'); const vecchio = img.src;
-    img.onload = () => {
-      $('attesa').style.display = 'none'; img.style.opacity = 1;
-      if (vecchio.startsWith('blob:')) URL.revokeObjectURL(vecchio);
-      clearTimeout(tCasa); tCasa = setTimeout(casa, (secondi || DURATA_IMMAGINE) * 1000);
-    };
+    const img = $('img'), vecchio = img.src;
+    img.onload = () => { if (vecchio.startsWith('blob:')) URL.revokeObjectURL(vecchio); mostra('immagine', secondi || 60); };
     img.src = url;
   } else if (p.tipo === 'audio') {
     const a = $('audio');
-    a.onended = () => { URL.revokeObjectURL(url); ctx.sendCustomMessage(NS, mittente, {evento: 'audio_finito', id: p.id}); };
-    a.src = url; a.play().catch(e => ctx.sendCustomMessage(NS, mittente, {evento: 'errore', testo: String(e)}));
+    if (testoInAttesa) { risposta(testoInAttesa.testo, 0); testoInAttesa = null; }   // il testo resta finché parla
+    a.onended = () => {
+      URL.revokeObjectURL(url);
+      if (pagina === 'risposta') mostra('risposta', 2);   // ancora 2 secondi, poi la casa
+      ctx.sendCustomMessage(NS, mittente, {evento: 'audio_finito', id: p.id});
+    };
+    a.src = url;
+    a.play().catch(e => { if (pagina === 'risposta') mostra('risposta', 8); ctx.sendCustomMessage(NS, mittente, {evento: 'errore', testo: String(e)}); });
   }
 }
 
 ctx.addCustomMessageListener(NS, ev => {
   const m = ev.data;
-  if (m.tipo === 'pezzo') {   // {tipo:'pezzo', id, cosa:'immagine'|'audio', mime, n, totale, dati}
+  if (m.tipo === 'pezzo') {   // {tipo:'pezzo', id, cosa:'immagine'|'audio', mime, n, totale, dati, secondi?}
     const p = pezzi[m.id] = pezzi[m.id] || {id: m.id, tipo: m.cosa, mime: m.mime, parti: [], ricevuti: 0, totale: m.totale};
     if (p.parti[m.n] === undefined) { p.parti[m.n] = m.dati; p.ricevuti++; }
     if (p.ricevuti === p.totale) { delete pezzi[m.id]; completo(p, ev.senderId, m.secondi); }
+  } else if (m.tipo === 'testo') {   // il testo di una risposta: si mostra quando parte l'audio (o subito se è solo testo)
+    if (m.solo_testo) risposta(m.testo, m.secondi || 10);
+    else { testoInAttesa = {testo: m.testo}; risposta(m.testo, m.secondi || 30); }
   } else if (m.tipo === 'casa') {
-    casa();
-  } else if (m.tipo === 'testo') {
-    testo(m.testo, m.secondi);
+    mostra('casa');
   } else if (m.tipo === 'allarme') {
     $('allarme').classList.toggle('on', !!m.attivo);
   } else if (m.tipo === 'volume') {

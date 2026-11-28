@@ -1,14 +1,11 @@
 <!doctype html>
 <html lang="it"><head><meta charset="utf-8"><title>Aiden</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>html,body{margin:0;height:100%;background:#15112f}</style>
 <script src="https://www.gstatic.com/cast/sdk/libs/caf_receiver/v3/cast_receiver_framework.js"></script>
 <!-- Ricevitore Cast di Aiden. Non contiene dati di casa: immagini, testi e audio arrivano dal PC di casa
-     sulla connessione Cast (namespace urn:x-cast:it.aiden). Questa pagina è solo il caricatore: aspetto e logica
-     stanno in app.css e app.js, richiesti ogni volta con un parametro diverso per non usare copie in cache. -->
-<script>
-const v = Date.now();
-document.write('<link rel="stylesheet" href="app.css?' + v + '">');
-</script></head><body>
-<div id="attesa"><canvas id="sfera" width="340" height="340"></canvas><div>A.I.D.E.N.</div></div><img id="img" alt=""><div id="testo"></div><div id="allarme"></div>
-<audio id="audio"></audio>
-<script>document.write('<script src="app.js?' + v + '"><\/script>');</script>
+     sulla connessione Cast (namespace urn:x-cast:it.aiden). Questa pagina è solo il caricatore: stile, pagine e
+     logica stanno in app.js, richiesto ogni volta con un parametro diverso per non usare copie in cache. -->
+</head><body>
+<script>document.write('<script src="app.js?' + Date.now() + '"><\/script>');</script>
 </body></html>
