@@ -63,23 +63,33 @@ orologio(); setInterval(orologio, 5000);
 // Colori e dimensione passano da uno stato all'altro con una transizione morbida.
 const SFERA = {riposo: {chiaro: [253, 233, 255], base: [169, 155, 255], vel: .006, respiro: 0},
                ascolto: {chiaro: [225, 246, 255], base: [80, 185, 255], vel: .002, respiro: .13},
-               pensa: {chiaro: [242, 220, 255], base: [158, 92, 255], vel: .022, respiro: .03}};
-let sferaStato = 'riposo', tSfera = null;
-function sfera(stato, secondi) {   // con secondi torna da sola a riposo (sicurezza se il PC non manda la fine)
+               pensa: {chiaro: [242, 220, 255], base: [158, 92, 255], vel: .022, respiro: .03},
+               parla: {chiaro: [255, 240, 255], base: [190, 160, 255], vel: .008, respiro: 0}};
+// «parla»: la sfera pulsa seguendo il volume della voce (inviluppo: valori 0-1, uno ogni 50 ms, dal PC)
+let sferaStato = 'riposo', tSfera = null, inviluppo = null, tInviluppo = 0;
+function sfera(stato, secondi, inv) {   // con secondi torna da sola a riposo (sicurezza se il PC non manda la fine)
   if (!SFERA[stato]) return;
   clearTimeout(tSfera);
   sferaStato = stato;
+  inviluppo = stato === 'parla' && Array.isArray(inv) ? inv : null;
+  tInviluppo = performance.now();
   if (stato !== 'riposo') {
     if (pagina !== 'casa') mostra('casa');
-    tSfera = setTimeout(() => { sferaStato = 'riposo'; }, (secondi || (stato === 'ascolto' ? 20 : 120)) * 1000);
+    const durata = inviluppo ? inviluppo.length * .05 + .5 : (secondi || (stato === 'ascolto' ? 20 : 120));
+    tSfera = setTimeout(() => { sferaStato = 'riposo'; inviluppo = null; }, durata * 1000);
   }
+}
+function volumeVoce() {   // volume della voce in questo istante, dall'inviluppo
+  if (!inviluppo) return 0;
+  const i = Math.floor((performance.now() - tInviluppo) / 50);
+  return i >= 0 && i < inviluppo.length ? inviluppo[i] : 0;
 }
 (function(){const c=$('sfera'),x=c.getContext('2d'),N=260,P=[];for(let i=0;i<N;i++){const y=1-2*(i+.5)/N,r=Math.sqrt(1-y*y),a=i*2.39996;P.push([Math.cos(a)*r,y,Math.sin(a)*r])}
 const mix=(a,b,k)=>a.map((v,i)=>v+(b[i]-v)*k);
 let t=0,sc=1,chiaro=SFERA.riposo.chiaro.slice(),base=SFERA.riposo.base.slice(),vel=SFERA.riposo.vel;
 function f(){if(pagina==='casa'){const s=SFERA[sferaStato],ora=performance.now()/1000;
 chiaro=mix(chiaro,s.chiaro,.05);base=mix(base,s.base,.05);vel+=(s.vel-vel)*.05;t+=vel;
-const meta=1+s.respiro*Math.sin(ora*2*Math.PI/1.6);sc+=(meta-sc)*.2;const R=128*sc;
+const meta=1+s.respiro*Math.sin(ora*2*Math.PI/1.6)+.2*volumeVoce();sc+=(meta-sc)*(sferaStato==='parla'?.35:.2);const R=128*sc;
 x.clearRect(0,0,340,340);const cs=Math.cos(t),sn=Math.sin(t),C=chiaro.map(Math.round).join(','),B=base.map(Math.round).join(',');
 P.forEach(p=>{const X=p[0]*cs+p[2]*sn,Z=-p[0]*sn+p[2]*cs,d=(Z+1)/2;x.beginPath();x.arc(170+X*R,170+p[1]*R,(.8+d*1.8)*Math.sqrt(sc),0,6.3);x.fillStyle=d>.75?'rgba('+C+','+(.5+d*.5)+')':'rgba('+B+','+(.15+d*.7)+')';x.fill()})}requestAnimationFrame(f)}f()})();
 
@@ -168,8 +178,8 @@ ctx.addCustomMessageListener(NS, ev => {
     briefing(m);
   } else if (m.tipo === 'casa') {
     mostra('casa');
-  } else if (m.tipo === 'sfera') {   // {tipo:'sfera', stato:'riposo'|'ascolto'|'pensa', secondi?}
-    sfera(m.stato, m.secondi);
+  } else if (m.tipo === 'sfera') {   // {tipo:'sfera', stato:'riposo'|'ascolto'|'pensa'|'parla', secondi?, inviluppo?}
+    sfera(m.stato, m.secondi, m.inviluppo);
   } else if (m.tipo === 'allarme') {
     $('allarme').classList.toggle('on', !!m.attivo);
   } else if (m.tipo === 'volume') {
