@@ -58,9 +58,30 @@ function orologio() {
 }
 orologio(); setInterval(orologio, 5000);
 
-// sfera che gira, la stessa della dashboard; si ferma quando la casa non è a schermo
+// sfera, la stessa della dashboard; si ferma quando la casa non è a schermo. Stati (messaggio «sfera»):
+// riposo = lilla, gira piano; ascolto = azzurra, respira (si espande e si contrae); pensa = viola, gira veloce.
+// Colori e dimensione passano da uno stato all'altro con una transizione morbida.
+const SFERA = {riposo: {chiaro: [253, 233, 255], base: [169, 155, 255], vel: .006, respiro: 0},
+               ascolto: {chiaro: [225, 246, 255], base: [80, 185, 255], vel: .002, respiro: .13},
+               pensa: {chiaro: [242, 220, 255], base: [158, 92, 255], vel: .022, respiro: .03}};
+let sferaStato = 'riposo', tSfera = null;
+function sfera(stato, secondi) {   // con secondi torna da sola a riposo (sicurezza se il PC non manda la fine)
+  if (!SFERA[stato]) return;
+  clearTimeout(tSfera);
+  sferaStato = stato;
+  if (stato !== 'riposo') {
+    if (pagina !== 'casa') mostra('casa');
+    tSfera = setTimeout(() => { sferaStato = 'riposo'; }, (secondi || (stato === 'ascolto' ? 20 : 120)) * 1000);
+  }
+}
 (function(){const c=$('sfera'),x=c.getContext('2d'),N=260,P=[];for(let i=0;i<N;i++){const y=1-2*(i+.5)/N,r=Math.sqrt(1-y*y),a=i*2.39996;P.push([Math.cos(a)*r,y,Math.sin(a)*r])}
-let t=0;function f(){if(pagina==='casa'){x.clearRect(0,0,340,340);t+=.006;const cs=Math.cos(t),sn=Math.sin(t);P.forEach(p=>{const X=p[0]*cs+p[2]*sn,Z=-p[0]*sn+p[2]*cs,d=(Z+1)/2;x.beginPath();x.arc(170+X*130,170+p[1]*130,.8+d*1.8,0,6.3);x.fillStyle=d>.75?'rgba(253,233,255,'+(.5+d*.5)+')':'rgba(169,155,255,'+(.15+d*.7)+')';x.fill()})}requestAnimationFrame(f)}f()})();
+const mix=(a,b,k)=>a.map((v,i)=>v+(b[i]-v)*k);
+let t=0,sc=1,chiaro=SFERA.riposo.chiaro.slice(),base=SFERA.riposo.base.slice(),vel=SFERA.riposo.vel;
+function f(){if(pagina==='casa'){const s=SFERA[sferaStato],ora=performance.now()/1000;
+chiaro=mix(chiaro,s.chiaro,.05);base=mix(base,s.base,.05);vel+=(s.vel-vel)*.05;t+=vel;
+const meta=1+s.respiro*Math.sin(ora*2*Math.PI/1.6);sc+=(meta-sc)*.2;const R=128*sc;
+x.clearRect(0,0,340,340);const cs=Math.cos(t),sn=Math.sin(t),C=chiaro.map(Math.round).join(','),B=base.map(Math.round).join(',');
+P.forEach(p=>{const X=p[0]*cs+p[2]*sn,Z=-p[0]*sn+p[2]*cs,d=(Z+1)/2;x.beginPath();x.arc(170+X*R,170+p[1]*R,(.8+d*1.8)*Math.sqrt(sc),0,6.3);x.fillStyle=d>.75?'rgba('+C+','+(.5+d*.5)+')':'rgba('+B+','+(.15+d*.7)+')';x.fill()})}requestAnimationFrame(f)}f()})();
 
 function risposta(t, secondi) {   // testo grande, corpo adattato alla lunghezza
   const e = $('rtesto');
@@ -122,6 +143,7 @@ function completo(p, mittente, secondi) {
   } else if (p.tipo === 'audio') {
     const a = $('audio');
     if (testoInAttesa) { risposta(testoInAttesa.testo, 0); testoInAttesa = null; }   // il testo resta finché parla
+    sferaStato = 'riposo';
     a.onended = () => {
       URL.revokeObjectURL(url);
       if (pagina === 'risposta') mostra('risposta', 2);   // ancora 2 secondi, poi la casa
@@ -146,6 +168,8 @@ ctx.addCustomMessageListener(NS, ev => {
     briefing(m);
   } else if (m.tipo === 'casa') {
     mostra('casa');
+  } else if (m.tipo === 'sfera') {   // {tipo:'sfera', stato:'riposo'|'ascolto'|'pensa', secondi?}
+    sfera(m.stato, m.secondi);
   } else if (m.tipo === 'allarme') {
     $('allarme').classList.toggle('on', !!m.attivo);
   } else if (m.tipo === 'volume') {
