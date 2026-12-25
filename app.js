@@ -1,6 +1,7 @@
 // Ricevitore Cast di Aiden: costruisce da sé stile e pagine (non dipende da altri file).
 // Pagine: «casa» (sfera, data e ora: la pagina di default), «risposta» (testo grande mentre Aiden parla, poi casa),
-// «immagine» (es. la pianta dei sensori, poi casa dopo un minuto). Nessun dato di casa in questo file.
+// «immagine» (es. la pianta dei sensori, poi casa dopo un minuto), «timer» (conto alla rovescia: finché ce n'è uno prende
+// il posto della casa come pagina di base). Nessun dato di casa in questo file.
 const CSS = `
 html,body{margin:0;height:100%;background:#15112f;color:#fde9ff;font-family:"Google Sans",Roboto,Arial,sans-serif;overflow:hidden}
 .pag{position:absolute;inset:0;opacity:0;transition:opacity .45s;pointer-events:none}
@@ -26,6 +27,24 @@ html,body{margin:0;height:100%;background:#15112f;color:#fde9ff;font-family:"Goo
 .bct{font-size:2.6vh;letter-spacing:.18em;text-transform:uppercase;color:#a99bff;margin-bottom:1.4vh}
 .bcr{font-size:3.4vh;line-height:1.35;color:#fde9ff}
 .bcr .m{color:#b8b3d9}
+#timer{display:flex;flex-direction:column;align-items:center;justify-content:center}
+#tanello{position:relative;width:74vh;height:74vh}
+#tanello svg{width:100%;height:100%;transform:rotate(-90deg)}
+#tanello circle{fill:none;stroke-width:3.2;stroke:#2c2466}
+#tarco{stroke:#a99bff!important;stroke-linecap:round}
+#tcentro{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+#tnome{font-size:5.4vh;color:#b8b3d9;max-width:52vh;text-align:center;line-height:1.15}
+#tnome::first-letter,.taltro::first-letter{text-transform:uppercase}
+#tresto{font-size:19vh;font-weight:500;line-height:1.1;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+#tresto.lungo{font-size:14vh}
+#tresto.testo{font-size:11vh}
+#taltri{display:flex;gap:2.5vw;margin-top:3vh;height:7vh}
+.taltro{display:inline-block;font-size:4.2vh;color:#b8b3d9;background:#1f1947;border-radius:3.5vh;padding:.8vh 3vh;font-variant-numeric:tabular-nums}
+#torologio{position:absolute;top:4vh;right:5vw;font-size:7vh;font-weight:500}
+#timer.scaduto #tanello{animation:tlampo 1s infinite}
+#timer.scaduto #tarco{stroke:#ffc15e!important}
+#timer.scaduto #tresto{color:#ffc15e}
+@keyframes tlampo{50%{opacity:.35}}
 #allarme{position:absolute;inset:0;pointer-events:none}
 #allarme.on{animation:lampo 1s infinite}
 @keyframes lampo{50%{box-shadow:inset 0 0 0 2.5vh #ff5470}}
@@ -37,23 +56,26 @@ document.body.innerHTML = `
 <div id="risposta" class="pag"><div id="rtesto"></div></div>
 <div id="immagine" class="pag"><img id="img" alt=""></div>
 <div id="briefing" class="pag"><div id="bhead"><div><div id="btitolo"></div><div id="bsotto"></div></div><div id="bora"></div></div><div id="bgriglia"></div></div>
+<div id="timer" class="pag"><div id="torologio"></div><div id="tanello"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="47"/><circle id="tarco" cx="50" cy="50" r="47" pathLength="100" stroke-dasharray="100 200"/></svg>
+ <div id="tcentro"><div id="tnome"></div><div id="tresto"></div></div></div><div id="taltri"></div></div>
 <div id="allarme"></div><audio id="audio"></audio>`;
 
 const $ = id => document.getElementById(id);
 const GIORNI = ['domenica','lunedì','martedì','mercoledì','giovedì','venerdì','sabato'];
 const MESI = ['gennaio','febbraio','marzo','aprile','maggio','giugno','luglio','agosto','settembre','ottobre','novembre','dicembre'];
-let pagina = 'casa', tPagina = null, testoInAttesa = null;
+let pagina = 'casa', tPagina = null, testoInAttesa = null, timer = [];
 
-function mostra(p, secondi) {   // una pagina alla volta; con secondi torna da sola alla casa
+const base = () => timer.length ? 'timer' : 'casa';   // la pagina a cui si torna
+function mostra(p, secondi) {   // una pagina alla volta; con secondi torna da sola a quella di base
   clearTimeout(tPagina);
-  ['casa', 'risposta', 'immagine', 'briefing'].forEach(x => $(x).classList.toggle('on', x === p));
+  ['casa', 'risposta', 'immagine', 'briefing', 'timer'].forEach(x => $(x).classList.toggle('on', x === p));
   pagina = p;
-  if (secondi) tPagina = setTimeout(() => mostra('casa'), secondi * 1000);
+  if (secondi) tPagina = setTimeout(() => mostra(base()), secondi * 1000);
 }
 
 function orologio() {
   const d = new Date();
-  $('ora').textContent = $('bora').textContent = d.getHours() + ':' + String(d.getMinutes()).padStart(2, '0');
+  $('ora').textContent = $('bora').textContent = $('torologio').textContent = d.getHours() + ':' + String(d.getMinutes()).padStart(2, '0');
   $('data').textContent = GIORNI[d.getDay()] + ' ' + d.getDate() + ' ' + MESI[d.getMonth()];
 }
 orologio(); setInterval(orologio, 5000);
@@ -76,8 +98,8 @@ function sfera(stato, secondi, inv) {   // con secondi torna da sola a riposo (s
   if (stato !== 'riposo') {
     if (pagina !== 'casa') mostra('casa');
     const durata = inviluppo ? inviluppo.length * .05 + .5 : (secondi || (stato === 'ascolto' ? 20 : 120));
-    tSfera = setTimeout(() => { sferaStato = 'riposo'; inviluppo = null; }, durata * 1000);
-  }
+    tSfera = setTimeout(() => { sferaStato = 'riposo'; inviluppo = null; if (pagina === 'casa') mostra(base()); }, durata * 1000);
+  } else if (pagina === 'casa') mostra(base());
 }
 function volumeVoce() {   // volume della voce in questo istante, dall'inviluppo
   if (!inviluppo) return 0;
@@ -98,6 +120,41 @@ function risposta(t, secondi) {   // testo grande, corpo adattato alla lunghezza
   e.textContent = t;
   e.style.fontSize = (t.length < 60 ? 8 : t.length < 140 ? 6 : t.length < 260 ? 4.6 : 3.6) + 'vh';
   mostra('risposta', secondi);
+}
+
+// --- timer: il più vicino in grande con l'anello che si svuota, gli altri sotto; la pagina conta da sola -------------
+// {tipo:'timer', timer:[{nome, resta (secondi), durata (secondi), suona}]}; lista vuota = nessun timer
+function tempo(s) {
+  s = Math.max(0, Math.ceil(s));
+  const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), d = String(s % 60).padStart(2, '0');
+  return h ? h + ':' + String(m).padStart(2, '0') + ':' + d : m + ':' + d;
+}
+function disegnaTimer() {
+  if (!timer.length || pagina !== 'timer') return;
+  const ora = performance.now(), t = timer[0], resta = (t.fine - ora) / 1000, scaduto = t.suona || resta <= 0;
+  const testo = scaduto ? 'scaduto' : tempo(resta), e = $('tresto');
+  if (e.textContent !== testo) e.textContent = testo;
+  e.className = scaduto ? 'testo' : testo.length > 5 ? 'lungo' : '';
+  $('tnome').textContent = t.nome || 'timer';
+  $('timer').classList.toggle('scaduto', scaduto);
+  $('tarco').style.strokeDashoffset = scaduto ? 0 : 100 - 100 * Math.min(1, resta / t.durata);
+  const altri = timer.slice(1, 4).map(x => (x.nome || 'timer') + '  ' + (x.suona || x.fine <= ora ? 'scaduto' : tempo((x.fine - ora) / 1000)));
+  if (timer.length > 4) altri.push('+' + (timer.length - 4));
+  const g = $('taltri');
+  while (g.children.length > altri.length) g.lastChild.remove();
+  altri.forEach((x, i) => {
+    if (!g.children[i]) { const c = document.createElement('span'); c.className = 'taltro'; g.appendChild(c); }
+    if (g.children[i].textContent !== x) g.children[i].textContent = x;
+  });
+}
+setInterval(disegnaTimer, 200);
+function impostaTimer(lista) {
+  const ora = performance.now();
+  timer = lista.map(x => ({nome: x.nome, durata: Math.max(1, x.durata), suona: !!x.suona, fine: ora + x.resta * 1000}))
+    .sort((a, b) => b.suona - a.suona || a.fine - b.fine);
+  const libera = (pagina === 'casa' && sferaStato === 'riposo') || pagina === 'timer';
+  if (libera || (pagina === 'immagine' && timer.some(x => x.suona))) mostra(base());   // il resto finisce e poi torna qui
+  disegnaTimer();
 }
 
 // --- briefing: riquadri a schermo, quello letto è evidenziato; un audio per riquadro, in coda -------------------
@@ -177,7 +234,9 @@ ctx.addCustomMessageListener(NS, ev => {
   } else if (m.tipo === 'briefing') {
     briefing(m);
   } else if (m.tipo === 'casa') {
-    mostra('casa');
+    mostra(base());
+  } else if (m.tipo === 'timer') {
+    impostaTimer(m.timer || []);
   } else if (m.tipo === 'sfera') {   // {tipo:'sfera', stato:'riposo'|'ascolto'|'pensa'|'parla', secondi?, inviluppo?}
     sfera(m.stato, m.secondi, m.inviluppo);
   } else if (m.tipo === 'allarme') {
@@ -185,7 +244,8 @@ ctx.addCustomMessageListener(NS, ev => {
   } else if (m.tipo === 'volume') {
     $('audio').volume = Math.max(0, Math.min(1, m.valore));
   } else if (m.tipo === 'ping') {
-    ctx.sendCustomMessage(NS, ev.senderId, {evento: 'pong'});
+    let v = ''; try { v = String(ctx.getVisibilityState()); } catch (e) { /* non disponibile */ }
+    ctx.sendCustomMessage(NS, ev.senderId, {evento: 'pong', visibile: v});
   }
 });
 
